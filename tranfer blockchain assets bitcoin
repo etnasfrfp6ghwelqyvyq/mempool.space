@@ -7,3 +7,24 @@ rpc = AuthServiceProxy(f"http://{user}:{password}@localhost:8332")
 
 result = rpc.getdescriptorinfo("addr(bc1qq8dxdalmj3f89v5xm5f3y70sec9s0fa7qpesl7)")
 print(result)
+
+Verification ID	Verification Date	Verification Mechanism	Verification Type	
+PR22NOV22	22/11/22	Mazars	Proof of Reserves
+Record ID
+N/A
+Asset Coverage
+BTC,D.BTC,N.BTC
+Account Code
+N/A
+Merkle Hash
+N/A
+Merkle Leaf
+N/A
+Your Assets
+image
+Sharing Details on Binance's Wallets
+Coin	Balance	Number of Address
+image
+BTC
+Bitcoin
+582,485.92939085	20
