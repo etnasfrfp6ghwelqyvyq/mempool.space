@@ -1,0 +1,342 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/**
+ * @title ETPC BTC Asset Ledger V2
+ * @author ETPC
+ *
+ * @notice Internal BTC-denominated accounting system.
+ * @dev This contract does NOT transfer real Bitcoin.
+ *      Balances are accounting entries only.
+ *      USD values are recorded in cents.
+ */
+
+contract ETPC_BTC_Asset_Ledger {
+
+    // ==========================================
+    // 1. CONSTANTS
+    // ==========================================
+
+    uint256 public constant SATOSHIS_PER_BTC = 100_000_000;
+
+    // Original ETPC opening ledger values
+    uint256 public constant INITIAL_SATOSHIS =
+        10_780_198_496;
+
+    uint256 public constant INITIAL_USD_CENTS =
+        531_992_016;
+
+    // ==========================================
+    // 2. OWNER AND GLOBAL ACCOUNTING
+    // ==========================================
+
+    address public owner;
+
+    uint256 public totalSatoshis;
+    uint256 public totalUsdValueCents;
+    uint256 public transferCount;
+
+    // ==========================================
+    // 3. ACCOUNT STRUCTURE
+    // ==========================================
+
+    struct AccountRecord {
+        uint256 balanceSatoshis;
+        uint256 usdValueCents;
+        bool initialized;
+    }
+
+    mapping(address => AccountRecord) private accounts;
+
+    // ==========================================
+    // 4. TRANSFER HISTORY
+    // ==========================================
+
+    struct TransferRecord {
+        address from;
+        address to;
+        uint256 amountSatoshis;
+        uint256 usdValueCents;
+        uint256 timestamp;
+    }
+
+    TransferRecord[] private transferHistory;
+
+    // ==========================================
+    // 5. EVENTS
+    // ==========================================
+
+    event AccountInitialized(address indexed account);
+
+    event OpeningBalanceRecorded(
+        address indexed account,
+        uint256 satoshis,
+        uint256 usdCents
+    );
+
+    event BtcTransferLogged(
+        uint256 indexed transferId,
+        address indexed from,
+        address indexed to,
+        uint256 amountSatoshis,
+        uint256 usdValueCents,
+        uint256 timestamp
+    );
+
+    event OwnershipTransferred(
+        address indexed previousOwner,
+        address indexed newOwner
+ 
+    // ==========================================
+    // 6. ACCESS CONTROL
+    // ==========================================
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Only owner");
+        _;
+
+    // ==========================================
+    // 7. CONSTRUCTOR
+    // ==========================================
+
+    constructor() {
+
+        owner = msg.sender;
+
+        accounts[msg.sender] = AccountRecord({
+            balanceSatoshis: INITIAL_SATOSHIS,
+            usdValueCents: INITIAL_USD_CENTS,
+            initialized: true
+        });
+
+        totalSatoshis = INITIAL_SATOSHIS;
+        totalUsdValueCents = INITIAL_USD_CENTS;
+
+        emit AccountInitialized(msg.sender);
+
+        emit OpeningBalanceRecorded(
+            msg.sender,
+            INITIAL_SATOSHIS,
+            INITIAL_USD_CENTS
+      
+    // ==========================================
+    // 8. INITIALIZE ACCOUNT
+    // ==========================================
+
+    function initializeAccount(
+        address account
+    ) external onlyOwner {
+
+        require(account != address(0), "Invalid address");
+        require(!accounts[account].initialized, "Already initialized");
+
+        accounts[account] = AccountRecord({
+            balanceSatoshis: 0,
+            usdValueCents: 0,
+            initialized: true
+        });
+
+        emit AccountInitialized(account);
+  
+    // ==========================================
+    // 9. INTERNAL LEDGER TRANSFER
+    // ==========================================
+
+    function executeTransfer(
+        address from,
+        address to,
+        uint256 amountSatoshis,
+        uint256 transferUsdCents
+    ) external onlyOwner {
+
+        require(from != address(0), "Invalid source");
+        require(to != address(0), "Invalid destination");
+        require(from != to, "Same address");
+        require(amountSatoshis > 0, "Invalid amount");
+
+        AccountRecord storage sender = accounts[from];
+
+        require(sender.initialized, "Source not initialized");
+
+        require(
+            sender.balanceSatoshis >= amountSatoshis,
+            "Insufficient BTC"
+        );
+
+        require(
+            sender.usdValueCents >= transferUsdCents,
+            "Insufficient USD"
+        );
+
+        if (!accounts[to].initialized) {
+
+            accounts[to] = AccountRecord({
+                balanceSatoshis: 0,
+                usdValueCents: 0,
+                initialized: true
+            });
+
+            emit AccountInitialized(to);
+        }
+
+        // Debit
+        sender.balanceSatoshis -= amountSatoshis;
+        sender.usdValueCents -= transferUsdCents;
+
+        // Credit
+        accounts[to].balanceSatoshis += amountSatoshis;
+        accounts[to].usdValueCents += transferUsdCents;
+
+        // Record history
+        uint256 id = transferHistory.length;
+
+        transferHistory.push(
+            TransferRecord({
+                from: from,
+                to: to,
+                amountSatoshis: amountSatoshis,
+                usdValueCents: transferUsdCents,
+                timestamp: block.timestamp
+            })
+        );
+
+        transferCount++;
+
+        emit BtcTransferLogged(
+            id,
+            from,
+            to,
+            amountSatoshis,
+            transferUsdCents,
+            block.timestamp
+       
+    // ==========================================
+    // 10. ACCOUNT BALANCE
+    // ==========================================
+
+    function getAccountRecord(
+        address account
+    )
+        external
+        view
+        returns (
+            uint256 balanceSatoshis,
+            uint256 usdValueCents,
+            bool initialized
+        )
+    {
+        AccountRecord memory acc = accounts[account];
+
+        return (
+            acc.balanceSatoshis,
+            acc.usdValueCents,
+            acc.initialized
+    
+    // ==========================================
+    // 11. BTC BALANCE CONVERSION
+    // ==========================================
+
+    function getBalanceBTC(
+        address account
+    ) external view returns (uint256) {
+
+        return accounts[account].balanceSatoshis
+            / SATOSHIS_PER_BTC;
+   
+    // ==========================================
+    // 12. TRANSFER HISTORY
+    // ==========================================
+
+    function getTransfer(
+        uint256 transferId
+    )
+        external
+        view
+        returns (
+            address from,
+            address to,
+            uint256 amountSatoshis,
+            uint256 usdValueCents,
+            uint256 timestamp
+        )
+    {
+        require(
+            transferId < transferHistory.length,
+            "Invalid transfer ID"
+        );
+
+        TransferRecord memory record =
+            transferHistory[transferId];
+
+        return (
+            record.from,
+            record.to,
+            record.amountSatoshis,
+            record.usdValueCents,
+            record.timestamp
+        );
+    }
+    function getTransferCount()
+        external
+        view
+        returns (uint256)
+    {
+        return transferHistory.length;
+   
+    // ==========================================
+    // 13. GLOBAL AUDIT
+    // ==========================================
+
+    function getGlobalLedger()
+        external
+        view
+        returns (
+            uint256 satoshis,
+            uint256 usdCents,
+            uint256 transfers
+        )
+    {
+
+        return (
+            totalSatoshis,
+            totalUsdValueCents,
+            transferCount
+    
+    // ==========================================
+    // 14. OWNERSHIP MANAGEMENT
+    // ==========================================
+
+    function transferOwnership(
+        address newOwner
+    ) external onlyOwner {
+
+        require(newOwner != address(0), "Invalid owner");
+
+        address previousOwner = owner;
+
+        owner = newOwner;
+
+        emit OwnershipTransferred(
+            previousOwner,
+            newOwner
+
+),
+  ETPC Deployment Configuration
+Item Value
+Contract ETPC_BTC_Asset_Ledger
+Solidity 0.8.20
+Initial BTC 107.80198496
+Initial Satoshi 10,780,198,496
+Initial USD 5,319,920.16
+Constructor No arguments 
+
+),
+  Included functions
+initializeAccount() – Create an account
+executeTransfer() – Records the internal transfer
+getAccountRecord() – Check account balance
+getBalanceBTC() – Convert balance to BTC
+getTransfer() – View transaction history
+getGlobalLedger() – Check total
+transferOwnership() – Change ownership 
